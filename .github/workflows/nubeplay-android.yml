@@ -1,0 +1,52 @@
+name: Build NubePlay for Android
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nubeplay-android
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Build the app
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace assembleNonRootRelease 2>&1 | tee build.log
+
+      - name: Show build errors
+        if: failure()
+        run: |
+          # Shows the compiler's error lines as annotations on this run (readable without logging in)
+          grep -E "error:|^e: |What went wrong|> " build.log | grep -v "^> Task" | head -45 | while IFS= read -r line; do
+            echo "::error::${line//%/%25}"
+          done
+
+      - name: Publish NubePlay.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/nonRoot/release/*.apk NubePlay.apk
+          ls -la NubePlay.apk
+          gh release delete nubeplay-android-latest --yes --cleanup-tag || true
+          gh release create nubeplay-android-latest NubePlay.apk \
+            --title "NubePlay for Android (latest)" \
+            --notes "Open this page on your phone and tap NubePlay.apk to install." \
+            --target "$GITHUB_SHA"

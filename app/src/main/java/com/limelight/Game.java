@@ -2,6 +2,8 @@ package com.limelight;
 
 
 import com.limelight.binding.PlatformBinding;
+import com.limelight.nubeplay.NubeSession;
+import com.limelight.nubeplay.NubeStreamOverlay;
 import com.limelight.binding.audio.AndroidAudioRenderer;
 import com.limelight.binding.input.ControllerHandler;
 import com.limelight.binding.input.KeyboardTranslator;
@@ -146,6 +148,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private TextView notificationOverlayView;
     private int requestedNotificationOverlayVisibility = View.GONE;
     private TextView performanceOverlayView;
+    private NubeStreamOverlay nubeOverlay;
 
     private MediaCodecDecoderRenderer decoderRenderer;
     private boolean reportedCrash;
@@ -271,6 +274,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         notificationOverlayView = findViewById(R.id.notificationOverlay);
 
         performanceOverlayView = findViewById(R.id.performanceOverlay);
+
+        // NubePlay: time-left clock, loading / crash panel and "Leave session" on top of the stream
+        if (getIntent().getBooleanExtra(NubeSession.EXTRA_NUBEPLAY, false)) {
+            nubeOverlay = new NubeStreamOverlay(this);
+        }
 
         inputCaptureProvider = InputCaptureManager.getInputCaptureProvider(this, this);
 
@@ -1078,6 +1086,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     protected void onStop() {
         super.onStop();
+
+        NubeSession nubeSession = NubeSession.current();
+        if (nubeSession != null) {
+            nubeSession.videoOk = false;
+        }
+        if (nubeOverlay != null) {
+            nubeOverlay.stop();
+        }
 
         SpinnerDialog.closeDialogs(this);
         Dialog.closeDialogs();
@@ -2290,6 +2306,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     public void connectionTerminated(final int errorCode) {
+        NubeSession nubeSession = NubeSession.current();
+        if (nubeSession != null) {
+            nubeSession.videoOk = false;
+        }
         // Perform a connection test if the failure could be due to a blocked port
         // This does network I/O, so don't do it on the main thread.
         final int portFlags = MoonBridge.getPortFlagsFromTerminationErrorCode(errorCode);
@@ -2414,6 +2434,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 connected = true;
                 connecting = false;
                 updatePipAutoEnter();
+
+                // NubePlay: video is arriving, so the server may count play time
+                NubeSession nubeSession = NubeSession.current();
+                if (nubeSession != null) {
+                    nubeSession.videoOk = true;
+                }
 
                 // Hide the mouse cursor now after a short delay.
                 // Doing it before dismissing the spinner seems to be undone
