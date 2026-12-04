@@ -2,6 +2,12 @@ package com.limelight.nubeplay;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.preference.PreferenceManager;
+import android.view.KeyEvent;
+import android.widget.SeekBar;
+import android.widget.Toast;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
@@ -17,11 +23,34 @@ import android.widget.TextView;
  * Drawn on top of the stream (Moonlight's Game screen) during a NubePlay session:
  * - a small time-left clock at the top center,
  * - a full-screen panel while the game loads or after it crashes (Try again / End session),
- * - a red "Leave session" button on that panel.
+ * - a red "Leave session" button on that panel,
+ * - a gear button (top right, while playing) with every option that can change during play.
  * The stream keeps running underneath, so retrying needs no reconnect.
  */
 public class NubeStreamOverlay {
+    /** What the stream screen lets the gear menu change while playing. */
+    public interface Controls {
+        void keyboard();
+        boolean controlsOn();
+        void setControls(boolean on);
+        void editControls();
+        void refreshControls();
+        boolean trackpad();
+        void setTrackpad(boolean on);
+        boolean stats();
+        void setStats(boolean on);
+        void sendKey(int androidKeyCode);
+    }
+
+    // the same saved settings the full settings screen uses, so changes stick for next time
+    private static final String PREF_CONTROLS = "checkbox_show_onscreen_controls";
+    private static final String PREF_TRACKPAD = "checkbox_touchscreen_trackpad";
+    private static final String PREF_STATS = "checkbox_enable_perf_overlay";
+    private static final String PREF_OPACITY = "seekbar_osc_opacity";
+
     private final Activity activity;
+    private final Controls controls;
+    private final TextView gear;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final TextView clock;
     private final FrameLayout panel;
@@ -48,8 +77,9 @@ public class NubeStreamOverlay {
         }
     };
 
-    public NubeStreamOverlay(Activity a) {
+    public NubeStreamOverlay(Activity a, Controls c) {
         activity = a;
+        controls = c;
         FrameLayout root = a.findViewById(android.R.id.content);
 
         clock = NubeUi.text(a, "", 13, Color.WHITE, true);
@@ -61,6 +91,17 @@ public class NubeStreamOverlay {
         clp.setMargins(0, NubeUi.dp(a, 8), 0, 0);     // top-left belongs to the on-screen controls' gear button
         clock.setVisibility(View.GONE);
         root.addView(clock, clp);
+
+        gear = NubeUi.text(a, "\u2699", 24, Color.WHITE, true);
+        gear.setGravity(Gravity.CENTER);
+        gear.setBackground(NubeUi.rounded(0x88000000, NubeUi.dp(a, 22)));
+        gear.setAlpha(0.8f);
+        gear.setOnClickListener(v -> openMenu());
+        FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(NubeUi.dp(a, 44), NubeUi.dp(a, 44),
+                Gravity.TOP | Gravity.END);
+        glp.setMargins(0, NubeUi.dp(a, 8), NubeUi.dp(a, 12), 0);
+        gear.setVisibility(View.GONE);
+        root.addView(gear, glp);
 
         panel = new FrameLayout(a);
         panel.setBackgroundColor(0xF0000000);
@@ -137,7 +178,152 @@ public class NubeStreamOverlay {
             lp.topMargin = NubeUi.dp(activity, 12);
             buttons.addView(b, lp);
         }
+        gear.setVisibility(View.GONE);
         panel.setVisibility(View.VISIBLE);
+    }
+
+    // ---------------- gear menu ----------------
+
+    private SharedPreferences prefs() {
+        return PreferenceManager.getDefaultSharedPreferences(activity);
+    }
+
+    private static String onOff(boolean on) {
+        return on ? "ON" : "OFF";
+    }
+
+    private void openMenu() {
+        if (controls == null) {
+            return;
+        }
+        final boolean ctl = controls.controlsOn();
+        final boolean pad = controls.trackpad();
+        final boolean st = controls.stats();
+        String[] items = {
+                "\u2328  Show / hide keyboard",
+                "\uD83C\uDFAE  On-screen controller: " + onOff(ctl),
+                "\u270B  Move / resize controller buttons",
+                "\u25D0  Controller transparency",
+                "\u261D  Touch mode: " + (pad ? "Trackpad (moves a mouse pointer)" : "Direct touch (tap where you click)"),
+                "\uD83D\uDCCA  Performance stats: " + onOff(st),
+                "\u2386  Send a key (Esc, Enter, Tab...)",
+                "\u2753  Touch gestures help",
+                "\u2699  All streaming settings (resolution, FPS, audio...)",
+                "\u23F8  Close the picture (game and time keep running)",
+                "\u2715  Leave session (your time stops)",
+        };
+        new AlertDialog.Builder(activity)
+                .setTitle("Menu")
+                .setItems(items, (d, which) -> {
+                    switch (which) {
+                        case 0:
+                            controls.keyboard();
+                            break;
+                        case 1:
+                            controls.setControls(!ctl);
+                            prefs().edit().putBoolean(PREF_CONTROLS, !ctl).apply();
+                            toast("On-screen controller " + onOff(!ctl));
+                            break;
+                        case 2:
+                            if (!ctl) {
+                                controls.setControls(true);
+                                prefs().edit().putBoolean(PREF_CONTROLS, true).apply();
+                            }
+                            controls.editControls();
+                            new AlertDialog.Builder(activity).setTitle("Move / resize buttons")
+                                    .setMessage("Drag the buttons to move them.\n\n"
+                                            + "Tap the small gear at the top left once more to switch to resizing "
+                                            + "(pinch or drag), and once more to save.")
+                                    .setPositiveButton("OK", null).show();
+                            break;
+                        case 3:
+                            opacityDialog();
+                            break;
+                        case 4:
+                            controls.setTrackpad(!pad);
+                            prefs().edit().putBoolean(PREF_TRACKPAD, !pad).apply();
+                            toast(!pad ? "Trackpad mode" : "Direct touch mode");
+                            break;
+                        case 5:
+                            controls.setStats(!st);
+                            prefs().edit().putBoolean(PREF_STATS, !st).apply();
+                            break;
+                        case 6:
+                            keysDialog();
+                            break;
+                        case 7:
+                            new AlertDialog.Builder(activity).setTitle("Touch gestures")
+                                    .setMessage("Anywhere:\n"
+                                            + "\u2022 Tap with 3 fingers: show / hide keyboard\n\n"
+                                            + "Direct touch mode:\n"
+                                            + "\u2022 Tap: click there\n"
+                                            + "\u2022 Touch and hold: right click\n\n"
+                                            + "Trackpad mode:\n"
+                                            + "\u2022 Slide 1 finger: move the pointer\n"
+                                            + "\u2022 Tap: left click\n"
+                                            + "\u2022 Tap with 2 fingers: right click\n"
+                                            + "\u2022 Slide 2 fingers: scroll\n"
+                                            + "\u2022 Touch and hold, then slide: drag")
+                                    .setPositiveButton("OK", null).show();
+                            break;
+                        case 8:
+                            new AlertDialog.Builder(activity).setTitle("All streaming settings")
+                                    .setMessage("The picture closes while you change settings. Your game keeps "
+                                            + "running and your time keeps counting.\n\n"
+                                            + "When you're done press Back, then tap \"Reconnect\" to use the new settings.")
+                                    .setPositiveButton("Open settings", (d2, w2) -> {
+                                        Intent i = new Intent();
+                                        i.setClassName(activity, "com.limelight.preferences.StreamSettings");
+                                        activity.startActivity(i);
+                                        activity.finish();
+                                    })
+                                    .setNegativeButton("Cancel", null).show();
+                            break;
+                        case 9:
+                            new AlertDialog.Builder(activity)
+                                    .setMessage("Close the picture? The game stays open and your time keeps counting. "
+                                            + "Tap \"Reconnect\" to come back.")
+                                    .setPositiveButton("Close picture", (d2, w2) -> activity.finish())
+                                    .setNegativeButton("Cancel", null).show();
+                            break;
+                        default:
+                            askLeave();
+                            break;
+                    }
+                })
+                .setNegativeButton("Back to game", null)
+                .show();
+    }
+
+    private void opacityDialog() {
+        final SeekBar bar = new SeekBar(activity);
+        bar.setMax(100);
+        bar.setProgress(prefs().getInt(PREF_OPACITY, 90));
+        int p = NubeUi.dp(activity, 20);
+        bar.setPadding(p, p, p, p);
+        new AlertDialog.Builder(activity).setTitle("Controller visibility (0 = invisible, 100 = solid)")
+                .setView(bar)
+                .setPositiveButton("Save", (d, w) -> {
+                    prefs().edit().putInt(PREF_OPACITY, bar.getProgress()).commit();
+                    controls.refreshControls();
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void keysDialog() {
+        final String[] names = {"Esc", "Enter", "Tab", "Space", "Backspace",
+                "Arrow up", "Arrow down", "Arrow left", "Arrow right", "F11"};
+        final int[] codes = {KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_TAB,
+                KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_F11};
+        new AlertDialog.Builder(activity).setTitle("Send a key")
+                .setItems(names, (d, which) -> controls.sendKey(codes[which]))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void toast(String t) {
+        Toast.makeText(activity, t, Toast.LENGTH_SHORT).show();
     }
 
     private void update() {
@@ -170,6 +356,7 @@ public class NubeStreamOverlay {
         String game = s.gameName != null ? s.gameName : "NubePlay";
         switch (st) {
             case "PLAYING":
+                gear.setVisibility(View.VISIBLE);
                 panel.setVisibility(View.GONE);
                 shownPrompt = "";
                 break;

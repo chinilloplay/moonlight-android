@@ -277,7 +277,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // NubePlay: time-left clock, loading / crash panel and "Leave session" on top of the stream
         if (getIntent().getBooleanExtra(NubeSession.EXTRA_NUBEPLAY, false)) {
-            nubeOverlay = new NubeStreamOverlay(this);
+            nubeOverlay = new NubeStreamOverlay(this, nubeControls());
         }
 
         inputCaptureProvider = InputCaptureManager.getInputCaptureProvider(this, this);
@@ -1511,6 +1511,102 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         else {
             return null;
         }
+    }
+
+    // NubePlay: what the gear menu on top of the stream can change while playing
+    private NubeStreamOverlay.Controls nubeControls() {
+        return new NubeStreamOverlay.Controls() {
+            @Override
+            public void keyboard() {
+                toggleKeyboard();
+            }
+
+            @Override
+            public boolean controlsOn() {
+                return virtualController != null;
+            }
+
+            @Override
+            public void setControls(boolean on) {
+                prefConfig.onscreenController = on;
+                if (on) {
+                    if (virtualController == null && controllerHandler != null) {
+                        virtualController = new VirtualController(controllerHandler,
+                                (FrameLayout)streamView.getParent(), Game.this);
+                    }
+                    if (virtualController != null) {
+                        virtualController.refreshLayout();
+                        virtualController.show();
+                    }
+                }
+                else if (virtualController != null) {
+                    virtualController.removeElements();
+                    virtualController = null;
+                }
+            }
+
+            @Override
+            public void editControls() {
+                if (virtualController != null) {
+                    virtualController.configure();
+                }
+            }
+
+            @Override
+            public void refreshControls() {
+                if (virtualController != null) {
+                    virtualController.refreshLayout();
+                    virtualController.show();
+                }
+            }
+
+            @Override
+            public boolean trackpad() {
+                return prefConfig.touchscreenTrackpad;
+            }
+
+            @Override
+            public void setTrackpad(boolean on) {
+                prefConfig.touchscreenTrackpad = on;
+                if (conn == null) {
+                    return;
+                }
+                for (int i = 0; i < touchContextMap.length; i++) {
+                    if (touchContextMap[i] != null) {
+                        touchContextMap[i].cancelTouch();
+                    }
+                    if (!on) {
+                        touchContextMap[i] = new AbsoluteTouchContext(conn, i, streamView);
+                    }
+                    else {
+                        touchContextMap[i] = new RelativeTouchContext(conn, i,
+                                REFERENCE_HORIZ_RES, REFERENCE_VERT_RES,
+                                streamView, prefConfig);
+                    }
+                }
+            }
+
+            @Override
+            public boolean stats() {
+                return prefConfig.enablePerfOverlay;
+            }
+
+            @Override
+            public void setStats(boolean on) {
+                prefConfig.enablePerfOverlay = on;
+                performanceOverlayView.setText("");
+                performanceOverlayView.setVisibility(on ? View.VISIBLE : View.GONE);
+            }
+
+            @Override
+            public void sendKey(int androidKeyCode) {
+                if (conn == null) {
+                    return;
+                }
+                keyboardEvent(true, (short)androidKeyCode);
+                keyboardEvent(false, (short)androidKeyCode);
+            }
+        };
     }
 
     @Override

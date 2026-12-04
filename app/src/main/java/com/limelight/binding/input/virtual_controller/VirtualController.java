@@ -102,6 +102,11 @@ public class VirtualController {
         return handler;
     }
 
+    /** NubePlay menu: same as tapping the small gear (Move buttons → Resize buttons → Save). */
+    public void configure() {
+        buttonConfigure.performClick();
+    }
+
     public void hide() {
         for (VirtualControllerElement element : elements) {
             element.setVisibility(View.INVISIBLE);
