@@ -1553,6 +1553,34 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
 
             @Override
+            public void setEditMode(int mode) {
+                if (virtualController != null) {
+                    virtualController.setMode(mode == 1 ? VirtualController.ControllerMode.MoveButtons :
+                            mode == 2 ? VirtualController.ControllerMode.ResizeButtons :
+                                    VirtualController.ControllerMode.Active);
+                }
+            }
+
+            @Override
+            public void setControlsHidden(boolean hidden) {
+                if (virtualController != null) {
+                    if (hidden) {
+                        virtualController.hide();
+                    }
+                    else {
+                        virtualController.show();
+                    }
+                }
+            }
+
+            @Override
+            public void reloadLinks() {
+                if (virtualController != null) {
+                    virtualController.reloadLinks();
+                }
+            }
+
+            @Override
             public void refreshControls() {
                 if (virtualController != null) {
                     virtualController.refreshLayout();

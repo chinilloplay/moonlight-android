@@ -34,6 +34,9 @@ public class NubeStreamOverlay {
         boolean controlsOn();
         void setControls(boolean on);
         void editControls();
+        void setEditMode(int mode);          // 0 = playing, 1 = move buttons, 2 = resize buttons
+        void setControlsHidden(boolean hidden);
+        void reloadLinks();
         void refreshControls();
         boolean trackpad();
         void setTrackpad(boolean on);
@@ -51,6 +54,11 @@ public class NubeStreamOverlay {
     private final Activity activity;
     private final Controls controls;
     private final TextView gear;
+    private final LinearLayout editBar;
+    private final TextView editHint;
+    private boolean editing;
+    private boolean controlsHidden;
+    private long busyUntil;          // after "Try again" / "End session": keep "please wait" up for a while
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final TextView clock;
     private final FrameLayout panel;
@@ -102,6 +110,35 @@ public class NubeStreamOverlay {
         glp.setMargins(0, NubeUi.dp(a, 8), NubeUi.dp(a, 12), 0);
         gear.setVisibility(View.GONE);
         root.addView(gear, glp);
+
+        // bar shown while moving / resizing the on-screen buttons
+        editBar = NubeUi.column(a);
+        editBar.setGravity(Gravity.CENTER);
+        editBar.setBackground(NubeUi.rounded(0xDD000000, NubeUi.dp(a, 10)));
+        editBar.setPadding(p * 2, p, p * 2, p);
+        editHint = NubeUi.text(a, "", 13, Color.WHITE, false);
+        editHint.setGravity(Gravity.CENTER);
+        editBar.addView(editHint);
+        LinearLayout editButtons = NubeUi.row(a);
+        editButtons.setGravity(Gravity.CENTER);
+        String[] editLabels = {"\u2725 Move", "\u2922 Resize", "\u2714 Save"};
+        int[] editColors = {NubeUi.LINE, NubeUi.LINE, NubeUi.ACCENT};
+        for (int i = 0; i < 3; i++) {
+            Button b = NubeUi.button(a, editLabels[i], editColors[i]);
+            final int mode = i == 2 ? 0 : i + 1;
+            b.setOnClickListener(v -> setEditing(mode));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            blp.leftMargin = blp.rightMargin = NubeUi.dp(a, 4);
+            blp.topMargin = NubeUi.dp(a, 6);
+            editButtons.addView(b, blp);
+        }
+        editBar.addView(editButtons);
+        FrameLayout.LayoutParams elp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        elp.setMargins(0, NubeUi.dp(a, 48), 0, 0);
+        editBar.setVisibility(View.GONE);
+        root.addView(editBar, elp);
 
         panel = new FrameLayout(a);
         panel.setBackgroundColor(0xF0000000);
@@ -179,7 +216,37 @@ public class NubeStreamOverlay {
             buttons.addView(b, lp);
         }
         gear.setVisibility(View.GONE);
+        if (editing) {
+            setEditing(0);
+        }
+        hideControls(true);
         panel.setVisibility(View.VISIBLE);
+    }
+
+    private void hideControls(boolean hide) {
+        if (controls != null && hide != controlsHidden) {
+            controlsHidden = hide;
+            controls.setControlsHidden(hide);
+        }
+    }
+
+    /** 0 = stop editing and save, 1 = move buttons, 2 = resize buttons. */
+    private void setEditing(int mode) {
+        if (controls == null) {
+            return;
+        }
+        controls.setEditMode(mode);
+        editing = mode != 0;
+        if (mode == 1) {
+            editHint.setText("MOVE: drag any button to where you want it");
+        } else if (mode == 2) {
+            editHint.setText("RESIZE: touch a button and slide your finger right / down to make it bigger, "
+                    + "left / up to make it smaller");
+        } else {
+            toast("Button layout saved");
+        }
+        editBar.setVisibility(editing ? View.VISIBLE : View.GONE);
+        gear.setVisibility(editing ? View.GONE : View.VISIBLE);
     }
 
     // ---------------- gear menu ----------------
@@ -203,6 +270,7 @@ public class NubeStreamOverlay {
                 "\u2328  Show / hide keyboard",
                 "\uD83C\uDFAE  On-screen controller: " + onOff(ctl),
                 "\u270B  Move / resize controller buttons",
+                "\uD83D\uDD17  Button links (one button also presses another)",
                 "\u25D0  Controller transparency",
                 "\u261D  Touch mode: " + (pad ? "Trackpad (moves a mouse pointer)" : "Direct touch (tap where you click)"),
                 "\uD83D\uDCCA  Performance stats: " + onOff(st),
@@ -229,29 +297,27 @@ public class NubeStreamOverlay {
                                 controls.setControls(true);
                                 prefs().edit().putBoolean(PREF_CONTROLS, true).apply();
                             }
-                            controls.editControls();
-                            new AlertDialog.Builder(activity).setTitle("Move / resize buttons")
-                                    .setMessage("Drag the buttons to move them.\n\n"
-                                            + "Tap the small gear at the top left once more to switch to resizing "
-                                            + "(pinch or drag), and once more to save.")
-                                    .setPositiveButton("OK", null).show();
+                            setEditing(1);
                             break;
                         case 3:
-                            opacityDialog();
+                            linksDialog();
                             break;
                         case 4:
+                            opacityDialog();
+                            break;
+                        case 5:
                             controls.setTrackpad(!pad);
                             prefs().edit().putBoolean(PREF_TRACKPAD, !pad).apply();
                             toast(!pad ? "Trackpad mode" : "Direct touch mode");
                             break;
-                        case 5:
+                        case 6:
                             controls.setStats(!st);
                             prefs().edit().putBoolean(PREF_STATS, !st).apply();
                             break;
-                        case 6:
+                        case 7:
                             keysDialog();
                             break;
-                        case 7:
+                        case 8:
                             new AlertDialog.Builder(activity).setTitle("Touch gestures")
                                     .setMessage("Anywhere:\n"
                                             + "\u2022 Tap with 3 fingers: show / hide keyboard\n\n"
@@ -266,7 +332,7 @@ public class NubeStreamOverlay {
                                             + "\u2022 Touch and hold, then slide: drag")
                                     .setPositiveButton("OK", null).show();
                             break;
-                        case 8:
+                        case 9:
                             new AlertDialog.Builder(activity).setTitle("All streaming settings")
                                     .setMessage("The picture closes while you change settings. Your game keeps "
                                             + "running and your time keeps counting.\n\n"
@@ -279,7 +345,7 @@ public class NubeStreamOverlay {
                                     })
                                     .setNegativeButton("Cancel", null).show();
                             break;
-                        case 9:
+                        case 10:
                             new AlertDialog.Builder(activity)
                                     .setMessage("Close the picture? The game stays open and your time keeps counting. "
                                             + "Tap \"Reconnect\" to come back.")
@@ -308,6 +374,60 @@ public class NubeStreamOverlay {
                     controls.refreshControls();
                 })
                 .setNegativeButton("Cancel", null).show();
+    }
+
+    private void linksDialog() {
+        final java.util.List<int[]> links = NubeLinks.load(activity);
+        final String[] items = new String[links.size() + 1];
+        for (int i = 0; i < links.size(); i++) {
+            items[i] = "\u2715  " + NubeLinks.describe(links.get(i));
+        }
+        items[links.size()] = links.size() < NubeLinks.MAX_LINKS ? "\u2795  Add a link" : "(limit reached)";
+        new AlertDialog.Builder(activity)
+                .setTitle(links.isEmpty() ? "Button links \u2013 none yet" : "Button links \u2013 tap one to remove it")
+                .setItems(items, (d, which) -> {
+                    if (which < links.size()) {
+                        links.remove(which);
+                        saveLinks(links);
+                        toast("Link removed");
+                        linksDialog();
+                    } else if (links.size() < NubeLinks.MAX_LINKS) {
+                        pickLinkFrom(links);
+                    }
+                })
+                .setNegativeButton("Back to game", null).show();
+    }
+
+    private void pickLinkFrom(final java.util.List<int[]> links) {
+        new AlertDialog.Builder(activity).setTitle("When I use...")
+                .setItems(NubeLinks.NAMES, (d, from) -> {
+                    final java.util.List<Integer> targets = new java.util.ArrayList<>();
+                    for (int t = 0; t < NubeLinks.TARGET_COUNT; t++) {
+                        if (t != from) {
+                            targets.add(t);
+                        }
+                    }
+                    String[] names = new String[targets.size()];
+                    for (int i = 0; i < names.length; i++) {
+                        names[i] = NubeLinks.NAMES[targets.get(i)];
+                    }
+                    new AlertDialog.Builder(activity).setTitle("...also press")
+                            .setItems(names, (d2, which) -> {
+                                links.add(new int[]{from, targets.get(which)});
+                                saveLinks(links);
+                                toast("Linked: " + NubeLinks.describe(links.get(links.size() - 1)));
+                                linksDialog();
+                            })
+                            .setNegativeButton("Cancel", null).show();
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void saveLinks(java.util.List<int[]> links) {
+        NubeLinks.save(activity, links);
+        if (controls != null) {
+            controls.reloadLinks();
+        }
     }
 
     private void keysDialog() {
@@ -356,23 +476,30 @@ public class NubeStreamOverlay {
         String game = s.gameName != null ? s.gameName : "NubePlay";
         switch (st) {
             case "PLAYING":
-                gear.setVisibility(View.VISIBLE);
+                busyUntil = 0;
+                gear.setVisibility(editing ? View.GONE : View.VISIBLE);
                 panel.setVisibility(View.GONE);
+                hideControls(false);
                 shownPrompt = "";
                 break;
             case "CRASHED":
+                if (System.currentTimeMillis() < busyUntil) {
+                    break;      // the server hasn't caught up with "Try again" / "End session" yet
+                }
                 showPanel("crashed:" + s.message(), "The game stopped", s.message() + "\nThe timer is paused.",
                         new String[]{"Try again", "End session"},
                         new Runnable[]{() -> {
-                            shownPrompt = "";
+                            busyUntil = System.currentTimeMillis() + 20000;
                             showPanel("retry", game, "Restarting the game...", new String[0], new Runnable[0]);
                             s.retry();
                         }, () -> {
+                            busyUntil = System.currentTimeMillis() + 20000;
                             showPanel("ending", game, "Ending the session...", new String[0], new Runnable[0]);
                             s.end();
                         }});
                 break;
             default:   // LOADING and anything before it
+                busyUntil = 0;
                 String m = s.offlineMessage != null ? s.offlineMessage : s.message();
                 showPanel("loading:" + m, game, m.isEmpty() ? "Loading your game..." : m,
                         new String[0], new Runnable[0]);

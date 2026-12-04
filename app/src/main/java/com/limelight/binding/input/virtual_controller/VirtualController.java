@@ -16,6 +16,7 @@ import android.widget.Toast;
 import com.limelight.LimeLog;
 import com.limelight.R;
 import com.limelight.binding.input.ControllerHandler;
+import com.limelight.nubeplay.NubeLinks;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -58,12 +59,14 @@ public class VirtualController {
     private Button buttonConfigure = null;
 
     private List<VirtualControllerElement> elements = new ArrayList<>();
+    private List<int[]> links;   // NubePlay button links ("when I use X also press Y")
 
     public VirtualController(final ControllerHandler controllerHandler, FrameLayout layout, final Context context) {
         this.controllerHandler = controllerHandler;
         this.frame_layout = layout;
         this.context = context;
         this.handler = new Handler(Looper.getMainLooper());
+        this.links = NubeLinks.load(context);
 
         buttonConfigure = new Button(context);
         buttonConfigure.setAlpha(0.25f);
@@ -105,6 +108,25 @@ public class VirtualController {
     /** NubePlay menu: same as tapping the small gear (Move buttons → Resize buttons → Save). */
     public void configure() {
         buttonConfigure.performClick();
+    }
+
+    /** NubePlay editing bar: jump straight to a mode. Going back to Active saves the layout. */
+    public void setMode(ControllerMode mode) {
+        if (mode == currentMode) {
+            return;
+        }
+        currentMode = mode;
+        if (mode == ControllerMode.Active) {
+            VirtualControllerConfigurationLoader.saveProfile(this, context);
+        }
+        buttonConfigure.invalidate();
+        for (VirtualControllerElement element : elements) {
+            element.invalidate();
+        }
+    }
+
+    public void reloadLinks() {
+        links = NubeLinks.load(context);
     }
 
     public void hide() {
@@ -191,14 +213,15 @@ public class VirtualController {
         _DBG("RIGHT STICK X: " + inputContext.rightStickX + " Y: " + inputContext.rightStickY);
 
         if (controllerHandler != null) {
+            ControllerInputContext c = NubeLinks.apply(links, inputContext);
             controllerHandler.reportOscState(
-                    inputContext.inputMap,
-                    inputContext.leftStickX,
-                    inputContext.leftStickY,
-                    inputContext.rightStickX,
-                    inputContext.rightStickY,
-                    inputContext.leftTrigger,
-                    inputContext.rightTrigger
+                    c.inputMap,
+                    c.leftStickX,
+                    c.leftStickY,
+                    c.rightStickX,
+                    c.rightStickY,
+                    c.leftTrigger,
+                    c.rightTrigger
             );
         }
     }
