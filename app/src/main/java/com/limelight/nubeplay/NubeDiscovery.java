@@ -50,9 +50,35 @@ public class NubeDiscovery {
         }
     }
 
+    /** What someone may type: "play.example.com", "1.2.3.4", "1.2.3.4:8770" or a full https:// address. */
+    public static java.util.List<String> candidates(String addr) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (addr == null) {
+            return out;
+        }
+        addr = addr.trim();
+        while (addr.endsWith("/")) {
+            addr = addr.substring(0, addr.length() - 1);
+        }
+        if (addr.isEmpty()) {
+            return out;
+        }
+        if (addr.startsWith("http://") || addr.startsWith("https://")) {
+            out.add(addr);
+        } else if (addr.contains(":")) {
+            out.add("http://" + addr);
+        } else {
+            out.add("https://" + addr);
+            out.add("http://" + addr + ":" + SERVER_PORT);
+        }
+        return out;
+    }
+
     public static String find(String saved) {
-        if (reachable(saved, 3000)) {
-            return saved;
+        for (String c : candidates(saved)) {
+            if (reachable(c, 3000)) {
+                return c;
+            }
         }
         if (reachable(BUILT_IN_SERVER, 4000)) {
             return BUILT_IN_SERVER;
