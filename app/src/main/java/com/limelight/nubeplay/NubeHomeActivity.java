@@ -525,6 +525,27 @@ public class NubeHomeActivity extends Activity {
         Button stream = NubeUi.button(this, "Stream quality and controls (resolution, frame rate, touch)", NubeUi.LINE);
         stream.setOnClickListener(v -> startActivity(new Intent(this, com.limelight.preferences.StreamSettings.class)));
         NubeUi.add(content, stream, 10);
+        // TEMPORARY review section: every Moonlight options screen, to decide what NubePlay keeps
+        LinearLayout review = NubeUi.card(this);
+        review.addView(NubeUi.text(this, "Moonlight options (for review)", 16, NubeUi.WARN, true));
+        review.addView(NubeUi.text(this, "Temporary: everything the original app offers, so you can decide what "
+                + "NubePlay keeps. Players won't see this section.", 13, NubeUi.MUTED, false));
+        Button all = NubeUi.button(this, "All streaming settings", NubeUi.LINE);
+        all.setOnClickListener(v -> startActivity(new Intent(this, com.limelight.preferences.StreamSettings.class)));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = NubeUi.dp(this, 8);
+        review.addView(all, rlp);
+        Button main = NubeUi.button(this, "Original main screen (PC list, menu: add PC, network test, help)",
+                NubeUi.LINE);
+        main.setOnClickListener(v -> startActivity(new Intent(this, com.limelight.PcView.class)));
+        review.addView(main, new LinearLayout.LayoutParams(rlp));
+        TextView gestures = NubeUi.text(this, "During a stream (original gestures): tap with 3 fingers = keyboard, "
+                + "long-press = right click, 2 fingers = scroll, Back = leave the stream.", 13, NubeUi.MUTED, false);
+        gestures.setPadding(0, NubeUi.dp(this, 8), 0, 0);
+        review.addView(gestures);
+        NubeUi.add(content, review, 10);
+
         Button logout = NubeUi.button(this, "Log out", NubeUi.LINE);
         logout.setOnClickListener(v -> {
             api.logout();
