@@ -7,10 +7,12 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.preference.PreferenceManager;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -32,6 +34,8 @@ import java.util.concurrent.Executors;
 
 /** Home: Games, Buy time, My sessions, Support, Settings. */
 public class NubeHomeActivity extends Activity {
+    /** Moonlight's own setting for the on-screen game controls. */
+    static final String PREF_ONSCREEN = "checkbox_show_onscreen_controls";
     private static final String[] TABS = {"Games", "Buy time", "My sessions", "Support", "Settings"};
 
     private final ExecutorService bg = Executors.newCachedThreadPool();
@@ -504,7 +508,21 @@ public class NubeHomeActivity extends Activity {
     // ------------------------------------------------------------------ settings
     private void showSettings() {
         content.removeAllViews();
-        Button stream = NubeUi.button(this, "Stream quality (resolution, frame rate, controls)", NubeUi.LINE);
+        LinearLayout controls = NubeUi.card(this);
+        CheckBox onscreen = new CheckBox(this);
+        onscreen.setText("Show on-screen game controls");
+        onscreen.setTextColor(NubeUi.TEXT);
+        onscreen.setTextSize(16);
+        android.content.SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        onscreen.setChecked(prefs.getBoolean(PREF_ONSCREEN, false));
+        onscreen.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean(PREF_ONSCREEN, on).apply());
+        controls.addView(onscreen);
+        controls.addView(NubeUi.text(this, "Turn off when you play with a gamepad. To move or resize the buttons, "
+                + "tap the faint gear in the top-left corner while playing, drag them, then tap the gear again. "
+                + "More options (opacity, vibration, layout reset) are in Stream quality below.",
+                13, NubeUi.MUTED, false));
+        NubeUi.add(content, controls, 10);
+        Button stream = NubeUi.button(this, "Stream quality and controls (resolution, frame rate, touch)", NubeUi.LINE);
         stream.setOnClickListener(v -> startActivity(new Intent(this, com.limelight.preferences.StreamSettings.class)));
         NubeUi.add(content, stream, 10);
         Button logout = NubeUi.button(this, "Log out", NubeUi.LINE);

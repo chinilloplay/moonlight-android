@@ -15,7 +15,7 @@ import android.widget.TextView;
 
 /**
  * Drawn on top of the stream (Moonlight's Game screen) during a NubePlay session:
- * - a small time-left clock in the top-left corner,
+ * - a small time-left clock at the top center,
  * - a full-screen panel while the game loads or after it crashes (Try again / End session),
  * - a red "Leave session" button on that panel.
  * The stream keeps running underneath, so retrying needs no reconnect.
@@ -57,8 +57,8 @@ public class NubeStreamOverlay {
         int p = NubeUi.dp(a, 6);
         clock.setPadding(p * 2, p, p * 2, p);
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        clp.setMargins(NubeUi.dp(a, 10), NubeUi.dp(a, 10), 0, 0);
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        clp.setMargins(0, NubeUi.dp(a, 8), 0, 0);     // top-left belongs to the on-screen controls' gear button
         clock.setVisibility(View.GONE);
         root.addView(clock, clp);
 

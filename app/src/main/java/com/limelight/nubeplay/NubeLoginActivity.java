@@ -2,8 +2,14 @@ package com.limelight.nubeplay;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.UiModeManager;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.os.Bundle;
+import android.preference.PreferenceManager;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
@@ -31,6 +37,7 @@ public class NubeLoginActivity extends Activity {
         super.onCreate(savedInstanceState);
         api = NubeApi.get(this);
         NubeUi.darkWindow(this);
+        enableTouchControlsOnFirstRun(this);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -92,6 +99,18 @@ public class NubeLoginActivity extends Activity {
         } else {
             findServer("");
         }
+    }
+
+    /** Phones and tablets get the on-screen game controls by default (the player can turn them off). */
+    static void enableTouchControlsOnFirstRun(Context c) {
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(c);
+        if (prefs.contains(NubeHomeActivity.PREF_ONSCREEN)) {
+            return;
+        }
+        UiModeManager ui = (UiModeManager) c.getSystemService(Context.UI_MODE_SERVICE);
+        boolean tv = ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
+        boolean touch = c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
+        prefs.edit().putBoolean(NubeHomeActivity.PREF_ONSCREEN, touch && !tv).apply();
     }
 
     private void checkSavedLogin() {
